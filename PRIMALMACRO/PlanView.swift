@@ -71,6 +71,12 @@ struct PlanView: View {
                             UIApplication.shared.open(url)
                         }
                     }
+                    settingsButton("Privacy Policy", icon: "hand.raised.fill") {
+                        UIApplication.shared.open(PMLegalLinks.privacyPolicy)
+                    }
+                    settingsButton("Terms of Use (EULA)", icon: "doc.text") {
+                        UIApplication.shared.open(PMLegalLinks.termsOfUse)
+                    }
                     settingsButton("Redeem Offer Code", icon: "ticket.fill") {
                         showOfferCodeSheet = true
                     }

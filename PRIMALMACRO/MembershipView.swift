@@ -4,6 +4,13 @@ import StoreKit
 import Combine
 import CryptoKit
 
+// Legal links required by App Store Review Guideline 3.1.2(c).
+// Confirm the published Privacy Policy URL opens on a real iPhone before resubmission.
+enum PMLegalLinks {
+    static let privacyPolicy = URL(string: "https://primalmacro.pages.dev/privacy/")!
+    static let termsOfUse = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+}
+
 // PRIMALMACRO: Sign in with Apple or verified email/password accounts.
 @MainActor
 final class AppleMemberSession: ObservableObject {
@@ -449,8 +456,13 @@ private struct MembershipLandingView: View {
                     .font(.caption)
                     .foregroundStyle(PM.secondary)
                     .multilineTextAlignment(.center)
-                Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
-                    .font(.caption)
+                HStack(spacing: 22) {
+                    Link("Privacy Policy", destination: PMLegalLinks.privacyPolicy)
+                    Link("Terms of Use (EULA)", destination: PMLegalLinks.termsOfUse)
+                }
+                .font(.footnote.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
                 Text("Ages 13–17: food diary without calorie or weight-loss targets. Adults can use estimated goal-based targets. AI estimates aren't medical advice.")
                     .font(.caption2)
                     .foregroundStyle(PM.secondary)
