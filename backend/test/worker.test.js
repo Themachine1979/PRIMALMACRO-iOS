@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { sanitizeFoods, ScanState, analyze } from '../src/worker.js';
 import { accountToken, bundleID, checkEntitlement } from '../src/access.js';
+import { scanState } from '../src/state.js';
 
 function fixture(limits = {}) {
   const db = new DatabaseSync(':memory:');
@@ -357,6 +358,37 @@ test('OpenAI diagnostic stages distinguish HTTP, network, and malformed response
   assert.equal(JSON.stringify(warnings).includes('PRIVATE_NETWORK_DETAILS'), false);
 });
 
+
+
+test('verified promotional subscription without an account token binds to one account', async t => {
+  const { env, db } = fixture();
+  t.after(() => db.close());
+  const keyPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  env.APP_STORE_PRIVATE_KEY = Buffer.from(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey)).toString('base64');
+  const tx = { bundleId: bundleID, environment: 'Sandbox', originalTransactionId: '321',
+    productId: bundleID + '.yearly', inAppOwnershipType: 'PURCHASED', expiresDate: Date.now() + 60_000 };
+  let status = 1;
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, 'https://api.storekit-sandbox.apple.com/inApps/v1/subscriptions/321');
+    return Response.json({ bundleId: bundleID, environment: 'Sandbox', data: [{
+      lastTransactions: [{ status, originalTransactionId: '321',
+        signedTransactionInfo: 'stub.' + segment(tx) + '.stub' }]
+    }] });
+  });
+  const state = scanState(env);
+  assert.equal(await checkEntitlement(env, 'first-account', '321'), false);
+  assert.equal(await checkEntitlement(env, 'first-account', '321', state), true);
+  assert.equal(await checkEntitlement(env, 'first-account', '321', state), true);
+  assert.equal(await checkEntitlement(env, 'second-account', '321', state), false);
+  tx.appAccountToken = await accountToken('second-account');
+  assert.equal(await checkEntitlement(env, 'first-account', '321', state), false);
+  delete tx.appAccountToken;
+  status = 2;
+  assert.equal(await checkEntitlement(env, 'first-account', '321', state), false);
+  status = 1;
+  tx.revocationDate = Date.now();
+  assert.equal(await checkEntitlement(env, 'first-account', '321', state), false);
+});
 
 test('Auto mode validates production and TestFlight transactions without unsafe fallback', async t => {
   const { env, db } = fixture({ APP_STORE_ENVIRONMENT: 'Auto' });
