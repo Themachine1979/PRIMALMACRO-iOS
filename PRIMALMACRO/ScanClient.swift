@@ -65,7 +65,7 @@ enum ScanError: LocalizedError {
         case .imagePreparation: "Could not prepare the photo. Try a different image."
         case .rateLimited: "The scan limit has been reached. Please try again later."
         case .signInRequired: "Please sign in again to continue scanning."
-        case .subscriptionRequired: "AI scanning needs an active PRIMALMACRO subscription linked to your account."
+        case .subscriptionRequired: "AI scanning needs an active PRIMALMACRO subscription for this account. If you redeemed an offer code, try Restore Purchases."
         case .sessionStorage: "Could not save your scanner sign-in. Please try again."
         case .invalidResponse: "Could not read the nutrition analysis. Please try again."
         }
