@@ -138,7 +138,7 @@ export default {
           !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(input.imageBase64)) {
         return json({ error: 'Invalid mode or JPEG image.' }, 400);
       }
-      if (!await checkEntitlement(env, subject, input.transactionID)) {
+      if (!await checkEntitlement(env, subject, input.transactionID, state)) {
         return json({ error: 'No active linked subscription.' }, 403);
       }
       if (!await state.reserve(subject)) return json({ error: 'Scan limit reached.' }, 429);

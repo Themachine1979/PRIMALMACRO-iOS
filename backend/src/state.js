@@ -6,6 +6,8 @@ export class ScanState {
     this.sql = this.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS nonce (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS quota (key TEXT PRIMARY KEY, count INTEGER NOT NULL)');
+    // One authenticated account per Apple-verified tokenless redemption.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS legacy_subscription (key TEXT PRIMARY KEY, subject TEXT NOT NULL)');
   }
 
   async fetch(request) {
@@ -16,6 +18,13 @@ export class ScanState {
         if (expires <= now) return false;
         this.sql.exec('DELETE FROM nonce WHERE expires <= ?', now);
         return this.sql.exec('INSERT OR IGNORE INTO nonce VALUES (?, ?) RETURNING id', id, expires).toArray().length === 1;
+      }
+      if (operation === 'claimLegacySubscription') {
+        if (typeof id !== 'string' || !/^(Production|Sandbox):\d{1,24}$/.test(id) ||
+            typeof subject !== 'string' || !subject || subject.length > 255) return false;
+        this.sql.exec('INSERT OR IGNORE INTO legacy_subscription (key, subject) VALUES (?, ?)', id, subject);
+        return this.sql.exec('SELECT subject FROM legacy_subscription WHERE key = ?', id)
+          .toArray()[0]?.subject === subject;
       }
       if (operation !== 'reserve') return false;
       const day = new Date().toISOString().slice(0, 10);
@@ -54,6 +63,8 @@ export function scanState(env) {
   }
   return {
     consume: (id, expires) => invoke({ operation: 'consume', id, expires }),
-    reserve: subject => invoke({ operation: 'reserve', subject })
+    reserve: subject => invoke({ operation: 'reserve', subject }),
+    claimLegacySubscription: (environment, originalID, subject) =>
+      invoke({ operation: 'claimLegacySubscription', id: environment + ':' + originalID, subject })
   };
 }

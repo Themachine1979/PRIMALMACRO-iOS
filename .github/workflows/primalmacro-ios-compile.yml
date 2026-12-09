@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - feature/primalmacro-v1.1-combined
+      - fix/promo-scanner-build24-20261209
+  pull_request:
+    branches:
+      - fix/primalmacro-review-privacy-eula-20261201
   workflow_dispatch:
 
 permissions:

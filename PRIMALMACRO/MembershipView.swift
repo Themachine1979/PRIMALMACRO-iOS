@@ -151,7 +151,13 @@ final class MembershipPlans: ObservableObject {
     }
 
     func scanTransaction(for token: UUID) -> StoreKit.Transaction? {
-        activeTransactions.first { $0.appAccountToken == token && $0.ownershipType == .purchased }
+        // Apple offer-code redemptions may have no appAccountToken.
+        // Keep the same entitlement rule as the membership gate. The backend
+        // independently verifies status and pins tokenless transactions to an account.
+        activeTransactions.first {
+            ($0.appAccountToken == nil || $0.appAccountToken == token) &&
+            $0.ownershipType == .purchased
+        }
     }
     @Published var selectedID = yearlyID
     @Published var purchasing = false
