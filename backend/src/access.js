@@ -275,7 +275,7 @@ async function storeAPIJWT(env) {
   }
 }
 
-export async function checkEntitlement(env, subject, transactionID) {
+export async function checkEntitlement(env, subject, transactionID, state) {
   if (typeof transactionID !== 'string' || !/^\d{1,24}$/.test(transactionID)) {
     throw new AccessError(400, 'Missing subscription information.');
   }
@@ -340,24 +340,37 @@ export async function checkEntitlement(env, subject, transactionID) {
       throw new Error('Apple subscription lookup unavailable');
     }
     if (status.bundleId !== bundleID || status.environment !== environment) return false;
+    let linked = false, linkedElsewhere = false, tokenless = false;
     try {
-      return status.data.some(group => group.lastTransactions.some(entry => {
-        // This payload comes directly from the fixed Apple API origin over TLS.
-        // Client-supplied StoreKit JWS and entitlement claims are never accepted.
-        if (entry.status !== 1 || entry.originalTransactionId !== transactionID) return false;
-        const parts = entry.signedTransactionInfo.split('.');
-        if (parts.length !== 3) return false;
-        const tx = parse(parts[1]);
-        return tx.bundleId === bundleID && tx.environment === environment &&
-          tx.originalTransactionId === transactionID && products.has(tx.productId) &&
-          tx.appAccountToken?.toLowerCase() === expected && tx.inAppOwnershipType === 'PURCHASED' &&
-          tx.revocationDate == null && tx.isUpgraded !== true &&
-          Number.isSafeInteger(tx.expiresDate) && tx.expiresDate > Date.now();
-      }));
+      for (const group of status.data) {
+        for (const entry of group.lastTransactions) {
+          // Server-verified Apple status only; never trust client-provided entitlement claims.
+          if (entry.status !== 1 || entry.originalTransactionId !== transactionID) continue;
+          const parts = entry.signedTransactionInfo.split('.');
+          if (parts.length !== 3) continue;
+          const tx = parse(parts[1]);
+          if (tx.bundleId !== bundleID || tx.environment !== environment ||
+              tx.originalTransactionId !== transactionID || !products.has(tx.productId) ||
+              tx.inAppOwnershipType !== 'PURCHASED' || tx.revocationDate != null ||
+              tx.isUpgraded === true || !Number.isSafeInteger(tx.expiresDate) ||
+              tx.expiresDate <= Date.now()) continue;
+          if (tx.appAccountToken == null) tokenless = true;
+          else if (typeof tx.appAccountToken === 'string' &&
+                   tx.appAccountToken.toLowerCase() === expected) linked = true;
+          else linkedElsewhere = true;
+        }
+      }
     } catch {
       console.warn('PM_SCAN_STAGE: APP_STORE_TRANSACTION_PARSE');
       throw new Error('Apple subscription lookup unavailable');
     }
+    if (linkedElsewhere) return false;
+    if (linked) return true;
+    if (!tokenless || !state) return false;
+    // StoreKit offers may omit appAccountToken: atomically bind the verified
+    // Apple original transaction to the first signed-in account that presents it.
+    // Every subsequent scan still checks Apple's live subscription status.
+    return await state.claimLegacySubscription(environment, transactionID, subject);
   }
   return false;
 }
