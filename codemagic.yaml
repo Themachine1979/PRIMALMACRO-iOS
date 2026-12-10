@@ -238,14 +238,14 @@ workflows:
 
   # MANUAL APP STORE RELEASE: upload only with the owner's explicit approval.
   primalmacro-ios-upload-appstore:
-    name: PRIMALMACRO - v1.0 rejection correction (manual App Store upload)
+    name: PRIMALMACRO v1.1 - build 25 App Store upload (manual)
     max_build_duration: 90
     instance_type: mac_mini_m2
     # This integration name must exactly match the API key name in
     # Codemagic account settings > Developer Portal integrations.
     inputs:
       buildNumber:
-        description: New unused App Store build number for rejected iOS version 1.0
+        description: New unused App Store build number for iOS version 1.1
         type: number
       approveUpload:
         description: I approve uploading this newly built IPA to App Store Connect
@@ -276,7 +276,7 @@ workflows:
             echo "Missing native Xcode project in repository root."
             exit 1
           }
-      - name: Set rejected App Store version 1.0, new build number and scanner endpoint
+      - name: Set App Store version 1.1, new build number and scanner endpoint
         script: |
           python3 - <<'PY'
           import os
@@ -288,9 +288,9 @@ workflows:
           build = os.environ.get("PM_BUILD_NUMBER", "")
           if not re.fullmatch(r"[1-9][0-9]*", build):
               raise SystemExit("Enter an unused positive whole number in the Codemagic build number field")
-          # App Store Connect currently has rejected version 1.0. Preserve that version
-          # for the corrected submission; never substitute version 1.1 here.
-          source, versions = re.subn(r"MARKETING_VERSION = [0-9.]+;", "MARKETING_VERSION = 1.0;", source)
+          # Use the 1.1 code tested on device in internal TestFlight build 24.
+          # Confirm an editable 1.1 version exists in App Store Connect before review.
+          source, versions = re.subn(r"MARKETING_VERSION = [0-9.]+;", "MARKETING_VERSION = 1.1;", source)
           if versions != 2:
               raise SystemExit("Expected marketing version in both Xcode configurations")
           source, count = re.subn(r"CURRENT_PROJECT_VERSION = [0-9]+;", f"CURRENT_PROJECT_VERSION = {build};", source)
