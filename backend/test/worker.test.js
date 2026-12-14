@@ -459,11 +459,13 @@ test('Auto mode validates production and TestFlight transactions without unsafe 
   scenario = 'unauthorized'; calls = [];
   assert.equal(await checkEntitlement(env, subject, originalID), true);
   assert.deepEqual(calls, [uri('Production'), uri('Sandbox')]);
-  assert.deepEqual(warnings, ['PM_SCAN_STAGE: PRODUCTION_401_SANDBOX_FALLBACK']);
+  assert.ok(warnings.includes('PM_SCAN_STAGE: PRODUCTION_401_SANDBOX_FALLBACK'));
+  assert.ok(warnings.includes('PM_ENTITLEMENT_DENIED: APPLE_TRANSACTION_LOOKUP_404_OTHER'));
   assert.equal(JSON.stringify(warnings).includes('NO_SECRET_LEAK'), false);
   // A 401 fallback must never unlock scanning without a valid linked sandbox transaction.
   scenario = 'unauthorizedBadSandbox'; calls = [];
   assert.equal(await checkEntitlement(env, subject, originalID), false);
+  assert.ok(warnings.includes('PM_ENTITLEMENT_DENIED: APPLE_ACCOUNT_TOKEN_MISMATCH'));
   assert.deepEqual(calls, [uri('Production'), uri('Sandbox')]);
   scenario = 'unauthorizedSandbox401'; calls = [];
   await assert.rejects(checkEntitlement(env, subject, originalID), /unavailable/);
@@ -472,9 +474,13 @@ test('Auto mode validates production and TestFlight transactions without unsafe 
   assert.equal(JSON.stringify(warnings).includes('PRIVATE_APPLE_BODY'), false);
   scenario = 'badEnv'; calls = [];
   assert.equal(await checkEntitlement(env, subject, originalID), false);
+  assert.ok(warnings.includes('PM_ENTITLEMENT_DENIED: APPLE_RESPONSE_APP_OR_ENV_MISMATCH'));
   assert.deepEqual(calls, [uri('Production')]);
   scenario = 'badAccount'; calls = [];
   assert.equal(await checkEntitlement(env, subject, originalID), false);
+  assert.ok(warnings.includes('PM_ENTITLEMENT_DENIED: APPLE_ACCOUNT_TOKEN_MISMATCH'));
+  assert.equal(JSON.stringify(warnings).includes(subject), false);
+  assert.equal(JSON.stringify(warnings).includes(originalID), false);
   assert.deepEqual(calls, [uri('Production')]);
 
   // Preserve isolated Sandbox mode as the current TestFlight configuration.
