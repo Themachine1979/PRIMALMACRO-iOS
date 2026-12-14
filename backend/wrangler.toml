@@ -1,14 +1,14 @@
 name = "primalmacro-scanner"
 main = "src/worker.js"
+# Preserve production variables configured in the Cloudflare dashboard.
+# This backend-only diagnostic release must not reactivate Sandbox defaults.
+keep_vars = true
 compatibility_date = "2026-10-01"
 preview_urls = false
 
-[vars]
-SCANS_ENABLED = "false"
-APP_STORE_ENVIRONMENT = "Sandbox"
-SCAN_USER_DAILY_LIMIT = "3"
-SCAN_DAILY_LIMIT = "25"
-SCAN_TOTAL_LIMIT = "5"
+# Existing production SCANS_ENABLED, APP_STORE_ENVIRONMENT, quotas, and
+# other runtime variables remain managed in Cloudflare Dashboard Settings.
+# Do not re-add beta [vars] defaults to this release branch.
 
 # Approximate POP-local throttle. Durable Object quotas are authoritative.
 [[ratelimits]]
