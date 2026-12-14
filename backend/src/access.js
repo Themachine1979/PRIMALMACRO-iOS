@@ -275,6 +275,13 @@ async function storeAPIJWT(env) {
   }
 }
 
+// Diagnostic codes are fixed labels; never log account/transaction IDs, JWS,
+// keys, credentials, personal data or Apple response bodies.
+function entitlementDenied(reason) {
+  console.warn('PM_ENTITLEMENT_DENIED: ' + reason);
+  return false;
+}
+
 export async function checkEntitlement(env, subject, transactionID, state) {
   if (typeof transactionID !== 'string' || !/^\d{1,24}$/.test(transactionID)) {
     throw new AccessError(400, 'Missing subscription information.');
@@ -314,17 +321,17 @@ export async function checkEntitlement(env, subject, transactionID, state) {
       continue;
     }
     if (response.status === 404) {
-      if (env.APP_STORE_ENVIRONMENT !== 'Auto' || environment !== 'Production') return false;
+      if (env.APP_STORE_ENVIRONMENT !== 'Auto' || environment !== 'Production') return entitlementDenied('APPLE_TRANSACTION_NOT_FOUND');
       let errorCode;
       try {
         const error = await response.json();
         errorCode = error?.errorCode;
       } catch {
-        return false;
+        return entitlementDenied('APPLE_TRANSACTION_LOOKUP_404_UNREADABLE');
       }
       // Do not fall back for an unknown app/account error or malformed response.
       if (errorCode === 4040010) continue;
-      return false;
+      return entitlementDenied('APPLE_TRANSACTION_LOOKUP_404_OTHER');
     }
     if (!response.ok) {
       // Never log Apple's response body, JWT or transaction details.
@@ -339,13 +346,17 @@ export async function checkEntitlement(env, subject, transactionID, state) {
       console.warn('PM_SCAN_STAGE: APP_STORE_BAD_RESPONSE');
       throw new Error('Apple subscription lookup unavailable');
     }
-    if (status.bundleId !== bundleID || status.environment !== environment) return false;
+    if (status.bundleId !== bundleID || status.environment !== environment) return entitlementDenied('APPLE_RESPONSE_APP_OR_ENV_MISMATCH');
     let linked = false, linkedElsewhere = false, tokenless = false;
+    let originalFound = false, activeFound = false, validTransactionFound = false;
     try {
       for (const group of status.data) {
         for (const entry of group.lastTransactions) {
           // Server-verified Apple status only; never trust client-provided entitlement claims.
-          if (entry.status !== 1 || entry.originalTransactionId !== transactionID) continue;
+          if (entry.originalTransactionId !== transactionID) continue;
+          originalFound = true;
+          if (entry.status !== 1) continue;
+          activeFound = true;
           const parts = entry.signedTransactionInfo.split('.');
           if (parts.length !== 3) continue;
           const tx = parse(parts[1]);
@@ -354,6 +365,7 @@ export async function checkEntitlement(env, subject, transactionID, state) {
               tx.inAppOwnershipType !== 'PURCHASED' || tx.revocationDate != null ||
               tx.isUpgraded === true || !Number.isSafeInteger(tx.expiresDate) ||
               tx.expiresDate <= Date.now()) continue;
+          validTransactionFound = true;
           if (tx.appAccountToken == null) tokenless = true;
           else if (typeof tx.appAccountToken === 'string' &&
                    tx.appAccountToken.toLowerCase() === expected) linked = true;
@@ -364,13 +376,18 @@ export async function checkEntitlement(env, subject, transactionID, state) {
       console.warn('PM_SCAN_STAGE: APP_STORE_TRANSACTION_PARSE');
       throw new Error('Apple subscription lookup unavailable');
     }
-    if (linkedElsewhere) return false;
+    if (linkedElsewhere) return entitlementDenied('APPLE_ACCOUNT_TOKEN_MISMATCH');
     if (linked) return true;
-    if (!tokenless || !state) return false;
-    // StoreKit offers may omit appAccountToken: atomically bind the verified
-    // Apple original transaction to the first signed-in account that presents it.
-    // Every subsequent scan still checks Apple's live subscription status.
-    return await state.claimLegacySubscription(environment, transactionID, subject);
+    if (!validTransactionFound) return entitlementDenied(!originalFound
+      ? 'ORIGINAL_TRANSACTION_NOT_RETURNED'
+      : !activeFound ? 'APPLE_SUBSCRIPTION_STATUS_NOT_ACTIVE'
+      : 'APPLE_TRANSACTION_EXPIRED_OR_INELIGIBLE');
+    if (!tokenless || !state) return entitlementDenied('ACTIVE_TRANSACTION_NO_VALID_ACCOUNT_LINK');
+    // Offer-code transactions sometimes lack appAccountToken. Preserve the
+    // atomic one-account-only claim for a verified original transaction.
+    const claimed = await state.claimLegacySubscription(environment, transactionID, subject);
+    if (!claimed) return entitlementDenied('OFFER_CODE_ALREADY_LINKED_TO_OTHER_ACCOUNT');
+    return true;
   }
   return false;
 }
