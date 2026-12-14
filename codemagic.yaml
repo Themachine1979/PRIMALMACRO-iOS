@@ -316,18 +316,18 @@ workflows:
       - name: Install approved Christmas app icon
         script: |
           set -euo pipefail
-          icon="$CM_BUILD_DIR/PRIMALMACRO_Christmas_AppIcon_1024.png"
+          icon="$CM_BUILD_DIR/Festive PrimalMacro Gorilla Icon.png"
           target="$CM_BUILD_DIR/PRIMALMACRO/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
           if [ ! -s "$icon" ]; then
-            echo "MISSING CHRISTMAS ICON: upload PRIMALMACRO_Christmas_AppIcon_1024.png to the root of the release branch before running build 26."
+            echo "MISSING CHRISTMAS ICON: upload Festive PrimalMacro Gorilla Icon.png to the root of the release branch before running build 26."
             exit 1
           fi
           file "$icon" | grep -q 'PNG image data' || { echo "Festive app icon must be a PNG."; exit 1; }
-          sips -g pixelWidth -g pixelHeight "$icon"
-          test "$(sips -g pixelWidth "$icon" | tail -1 | awk '{print $2}')" = 1024 || { echo "Festive icon is not 1024 px wide."; exit 1; }
-          test "$(sips -g pixelHeight "$icon" | tail -1 | awk '{print $2}')" = 1024 || { echo "Festive icon is not 1024 px high."; exit 1; }
-          test "$(sips -g hasAlpha "$icon" | tail -1 | awk '{print $2}')" = no || { echo "Festive icon must not have transparency."; exit 1; }
-          cp "$icon" "$target"
+          # Convert the owner's approved 1254px source to the required 1024px iOS app icon.
+          sips -z 1024 1024 "$icon" --out "$target"
+          test "$(sips -g pixelWidth "$target" | tail -1 | awk '{print $2}')" = 1024 || { echo "Festive icon is not 1024 px wide."; exit 1; }
+          test "$(sips -g pixelHeight "$target" | tail -1 | awk '{print $2}')" = 1024 || { echo "Festive icon is not 1024 px high."; exit 1; }
+          test "$(sips -g hasAlpha "$target" | tail -1 | awk '{print $2}')" = no || { echo "Festive icon must not have transparency."; exit 1; }
           echo "Christmas app icon installed in AppIcon.appiconset. No functional app code changed."
       - name: Apply Apple distribution provisioning profile
         script: |
