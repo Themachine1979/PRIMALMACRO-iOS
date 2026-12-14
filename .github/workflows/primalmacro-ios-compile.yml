@@ -5,6 +5,7 @@ on:
     branches:
       - feature/primalmacro-v1.1-combined
       - fix/promo-scanner-build24-20261209
+      - fix/primalmacro-scanner-entitlement-diagnostics-20261214
   pull_request:
     branches:
       - fix/primalmacro-review-privacy-eula-20261201
