@@ -1,0 +1,66 @@
+name: PRIMALMACRO Scanner - Deploy 403 Diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: "I approve replacing the live primalmacro-scanner Worker with the tested 403 diagnostic version"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: primalmacro-scanner-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.approve == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out pinned diagnostic fix (not main branch)
+        uses: actions/checkout@v4
+        with:
+          ref: 5be62b8cfe4209e0a6e3b24a4991e4983d2c8bcd
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run backend security and subscription tests
+        working-directory: backend
+        run: node --test test/*.test.js
+      - name: Confirm production Worker and preserve dashboard variables
+        working-directory: backend
+        run: |
+          grep -Fx 'name = "primalmacro-scanner"' wrangler.toml
+          grep -Fx 'keep_vars = true' wrangler.toml
+          if grep -Eq '^\[vars\]|^APP_STORE_ENVIRONMENT\s*=|^SCANS_ENABLED\s*=' wrangler.toml; then
+            echo "Refusing to override live Cloudflare settings with beta defaults"
+            exit 1
+          fi
+          grep -q 'PM_ENTITLEMENT_DENIED:' src/access.js
+      - name: Require GitHub Cloudflare credentials to be configured
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CF_TOKEN" && test -n "$CF_ACCOUNT" || {
+            echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID repository secret."
+            exit 1
+          }
+      - name: Deploy diagnostic update to existing primalmacro-scanner
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          command: deploy
+      - name: Confirm scanner health endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            https://primalmacro-scanner.gpaul755.workers.dev/health
